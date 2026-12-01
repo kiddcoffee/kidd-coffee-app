@@ -1,0 +1,19 @@
+{
+  "cli": { "appVersionSource": "remote" },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://REPLACE-test-server-url" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://REPLACE-test-server-url" }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": { "SQUARE_ENVIRONMENT": "production", "KIDD_API_URL": "https://REPLACE-live-server-url" }
+    }
+  },
+  "submit": { "production": {} }
+}
