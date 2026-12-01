@@ -29,5 +29,8 @@
     "vitest": "^5.1.2"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
 }
