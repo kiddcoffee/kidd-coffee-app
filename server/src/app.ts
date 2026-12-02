@@ -6,7 +6,7 @@ import { sq, fetchCatalog, SquareError } from "./square.js";
 import { buildMenu, type Menu } from "./menu.js";
 import { copyStatus } from "./sandboxCopy.js";
 import { isOpen, todayLabel } from "./hours.js";
-import { normalizePhone, sendCode, checkCode, issueToken, readToken, allowSend } from "./auth.js";
+import { normalizePhone, sendCode, checkCode, issueToken, readToken, allowSend, SmsError, checkSmsSetup, lastSmsError } from "./auth.js";
 import * as loyalty from "./loyalty.js";
 import { OrderInput, CartLine, OrderProblem, quote, createOrder, getOrder, pay, statusOf, findOrCreateCustomer } from "./orders.js";
 
@@ -69,7 +69,12 @@ app.post("/auth/start", wrap(async (req, res) => {
   const phone = normalizePhone(String(req.body?.phone ?? ""));
   if (!phone) return res.status(400).json({ message: "That doesn't look like a phone number." });
   if (!allowSend(phone)) return res.status(429).json({ message: "Too many codes. Give it a few minutes and try again." });
-  await sendCode(phone);
+  try {
+    await sendCode(phone);
+  } catch (e) {
+    if (e instanceof SmsError) return res.status(502).json({ message: e.friendly });
+    throw e;
+  }
   res.json({ ok: true });
 }));
 
@@ -210,7 +215,16 @@ app.get("/orders/:id", wrap(async (req, res) => {
   });
 }));
 
-app.get("/health", (_req, res) => res.json({ ok: true, env: config.squareEnv, ...(copyStatus.state !== "idle" && copyStatus.state !== "skipped" ? { menuCopy: copyStatus } : {}) }));
+let smsSetup: { ok: boolean; detail: string; at: string } | null = null;
+export async function refreshSmsSetup() {
+  smsSetup = { ...(await checkSmsSetup().catch((e) => ({ ok: false, detail: String(e?.message ?? e) }))), at: new Date().toISOString() };
+}
+app.get("/health", (_req, res) => res.json({
+  ok: true, env: config.squareEnv,
+  ...(copyStatus.state !== "idle" && copyStatus.state !== "skipped" ? { menuCopy: copyStatus } : {}),
+  // Sign-in texts: whether Twilio accepts our settings, and the last failure (no secrets, no phone numbers).
+  sms: { setup: smsSetup, lastError: lastSmsError },
+}));
 
 // ---------- errors: friendly words for customers, details in the log ----------
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

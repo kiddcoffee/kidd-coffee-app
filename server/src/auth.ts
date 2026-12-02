@@ -22,7 +22,37 @@ export async function sendCode(phone: string): Promise<void> {
     headers: { Authorization: twilioAuth(), "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ To: phone, Channel: "sms" }),
   });
-  if (!r.ok) throw new Error("Could not send the text code");
+  if (!r.ok) {
+    const j: any = await r.json().catch(() => ({}));
+    // Twilio's own reason (e.g. 20003 bad credentials, 20404 wrong Verify
+    // service, 60200 bad number, 60203 too many tries, 21608 trial account).
+    const why = `Twilio ${r.status}${j.code ? ` code ${j.code}` : ""}: ${j.message ?? "no message"}`;
+    console.error("Could not send the text code:", why, j.more_info ?? "");
+    lastSmsError = { at: new Date().toISOString(), why };
+    throw new SmsError(j.code);
+  }
+  lastSmsError = null;
+}
+
+export class SmsError extends Error {
+  constructor(public twilioCode?: number) { super("Could not send the text code"); }
+  /** What the customer sees. */
+  get friendly() {
+    if (this.twilioCode === 60200 || this.twilioCode === 21211) return "That phone number didn't work. Check it and try again?";
+    if (this.twilioCode === 60203) return "Too many codes for that number. Give it a few minutes and try again.";
+    return "We couldn't send your code just now. Please try again in a minute.";
+  }
+}
+
+export let lastSmsError: { at: string; why: string } | null = null;
+
+/** Startup check that the Twilio settings work, without sending a text. */
+export async function checkSmsSetup(): Promise<{ ok: boolean; detail: string }> {
+  if (devAuth) return { ok: false, detail: "Twilio not configured (test code 000000 in use)" };
+  const r = await fetch(`https://verify.twilio.com/v2/Services/${config.twilioVerifyService}`, { headers: { Authorization: twilioAuth() } });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, detail: `Twilio ${r.status}${j.code ? ` code ${j.code}` : ""}: ${j.message ?? "no message"}` };
+  return { ok: true, detail: `Verify service "${j.friendly_name}" found` };
 }
 
 export async function checkCode(phone: string, code: string): Promise<boolean> {
