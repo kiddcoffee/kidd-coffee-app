@@ -44,6 +44,15 @@ describe("buildMenu from the real Kidd catalog", () => {
     expect(milk.options.find((o) => o.name === "Oat Milk")!.price).toBe(75);
   });
 
+  it("hides what Square marks hide-online, like Cash App does", () => {
+    const lat = find(vine, "Signature Latte");
+    const sig = lat.optionGroups.find((x) => x.name === "Kidd Signature Flavors")!.options.map((o) => o.name);
+    expect(sig).not.toContain("Buckeye Candy");
+    expect(sig.length).toBe(16);
+    const top = lat.optionGroups.find((x) => x.name === "Toppers")?.options.map((o) => o.name) ?? [];
+    expect(top).not.toContain("Caramel Drizzle");
+  });
+
   it("charges for flavors the way the register does", () => {
     const amer = find(vine, "Americano");
     const flavors = amer.optionGroups.filter((x) => x.name === "Single Flavors");

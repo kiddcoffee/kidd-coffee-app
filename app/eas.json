@@ -4,11 +4,11 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://REPLACE-test-server-url" }
+      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://kidd-coffee-app.onrender.com" }
     },
     "preview": {
       "distribution": "internal",
-      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://REPLACE-test-server-url" }
+      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://kidd-coffee-app.onrender.com" }
     },
     "production": {
       "autoIncrement": true,

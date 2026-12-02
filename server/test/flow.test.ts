@@ -49,7 +49,7 @@ async function latteLine() {
   const menu = (await request(app).get(`/menu/${VINE}`).expect(200)).body;
   const lat = menu.sections.flatMap((s: any) => s.items).find((i: any) => i.name === "Signature Latte");
   const v = lat.variations.find((x: any) => x.temp === "iced" && x.size === "16 oz");
-  const flavor = lat.optionGroups.find((g: any) => g.name === "Kidd Signature Flavors").options.find((o: any) => o.name === "Buckeye Candy");
+  const flavor = lat.optionGroups.find((g: any) => g.name === "Kidd Signature Flavors").options[0];
   const oat = lat.optionGroups.find((g: any) => g.name === "Dairy Options").options.find((o: any) => o.name === "Oat Milk");
   return { variationId: v.id, quantity: 1, optionIds: [flavor.id, oat.id], forName: "Lane" };
 }

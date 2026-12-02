@@ -35,7 +35,8 @@ const SKIP_ITEMS = new Set([
 const ALCOHOL = /heineken|white claw|rhinegeist|beer|seltzer|wine/i;
 // Barista shortcut lists (🐐) and placeholders stay on the register.
 const SKIP_LIST = (name: string) => name.startsWith("🐐") || name === "All Mods" || name === "Kidd Limited";
-// Register-only option entries.
+// Register-only option entries. (Options marked "hide online" in Square are
+// also left out, the same as Cash App ordering; Lane's choice.)
 const SKIP_OPTION = new Set(["Charge Flavor", "Flavoring", "No Flavoring", "---", "Extra Extra", "Surprise Me", "test 1", "Placeholder"]);
 
 function presentAt(obj: any, loc: string): boolean {
@@ -112,7 +113,7 @@ export function buildMenu(objects: any[], locationId: string): Menu {
       const md = ml.modifier_list_data ?? {};
       if (SKIP_LIST(md.name ?? "")) continue;
       const options: MenuOption[] = (md.modifiers ?? [])
-        .filter((m: any) => !m.is_deleted && presentAt(m, locationId) && !SKIP_OPTION.has(m.modifier_data?.name))
+        .filter((m: any) => !m.is_deleted && presentAt(m, locationId) && !m.modifier_data?.hidden_online && !SKIP_OPTION.has(m.modifier_data?.name))
         .map((m: any) => ({ id: m.id, name: m.modifier_data.name, price: Number(m.modifier_data.price_money?.amount ?? 0) }));
       if (!options.length) continue;
       const g: MenuOptionGroup = {
