@@ -73,6 +73,7 @@ describe("copy menu to the test account", () => {
       expect(o.present_at_all_locations).toBeUndefined();
       expect(o.present_at_location_ids).toBeUndefined();
       expect(o.category_data.location_overrides).toBeUndefined();
+      expect(o.category_data.category_type ?? "REGULAR_CATEGORY").toBe("REGULAR_CATEGORY");
       expect(["Lattes", "Classic Coffee & Espresso", "Drip Coffee", "Frappes", "Coffee Alternatives", "Prepared Food", "Quick Food"]).toContain(o.category_data.name);
     }
     for (const o of objs) {
@@ -84,6 +85,18 @@ describe("copy menu to the test account", () => {
     }
     const ids = new Set(objs.map((o: any) => o.id));
     for (const o of objs) for (const m of o.item_data?.modifier_list_info ?? []) expect(ids.has(m.modifier_list_id)).toBe(true);
+  });
+
+  it("builds the same app menu in the test account as the live one", async () => {
+    const { buildMenu } = await import("../src/menu.js");
+    const objs = upsert.batches.flatMap((b: any) => b.objects);
+    const pairs: [string, string][] = [["LHYYEP4EX4CJE", "TEST1"], ["L4H4N3DANYQHH", "TEST2"], ["L1XQ4D855T5BH", "TEST3"]];
+    for (const [liveLoc, testLoc] of pairs) {
+      const liveMenu = buildMenu(catalog, liveLoc);
+      const testMenu = buildMenu(objs, testLoc);
+      const shape = (m: any) => m.sections.map((s: any) => `${s.name}:${s.items.map((i: any) => `${i.name}/${i.variations.length}/${i.optionGroups.map((g: any) => g.options.length).join(".")}`).sort().join(",")}`);
+      expect(shape(testMenu)).toEqual(shape(liveMenu));
+    }
   });
 
   it("keeps Columbia Plaza without the sandwiches", () => {

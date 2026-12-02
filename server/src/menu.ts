@@ -64,9 +64,10 @@ export function buildMenu(objects: any[], locationId: string): Menu {
   const categories = new Map<string, string>();
   const lists = new Map<string, any>();
   for (const o of objects) {
-    if (o.is_deleted || !presentAt(o, locationId)) continue;
+    if (o.is_deleted) continue;
+    // Categories are shared by every café; only items and options vary by café.
     if (o.type === "CATEGORY") categories.set(o.id, o.category_data?.name);
-    if (o.type === "MODIFIER_LIST") lists.set(o.id, o);
+    if (o.type === "MODIFIER_LIST" && presentAt(o, locationId)) lists.set(o.id, o);
   }
   const sectionOf = (catNames: string[]) => SECTIONS.find(([, cats]) => cats.some((c) => catNames.includes(c)))?.[0];
 

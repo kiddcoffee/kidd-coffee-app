@@ -134,7 +134,14 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
       if (o.type === "CATEGORY") {
         // Categories are shared by every café in Square: no per-café settings.
         delete copy.present_at_all_locations; delete copy.present_at_location_ids; delete copy.absent_at_location_ids;
-        if (copy.category_data) delete copy.category_data.location_overrides;
+        if (copy.category_data) {
+          delete copy.category_data.location_overrides;
+          delete copy.category_data.parent_category; delete copy.category_data.root_category; delete copy.category_data.path_to_root;
+          // Square's "menu" categories hang off online menus that the test
+          // account doesn't have, so every copied category is a plain one.
+          copy.category_data.category_type = "REGULAR_CATEGORY";
+          delete copy.category_data.is_top_level;
+        }
         return copy;
       }
       Object.assign(copy, presence(o, locMap));
