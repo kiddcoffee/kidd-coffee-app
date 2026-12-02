@@ -61,7 +61,7 @@ export default function Home() {
             </View>
           </View>
 
-          {token && rewards ? (
+          {token && rewards?.unavailable ? null : token && rewards ? (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.pine, borderWidth: 1, borderColor: C.gold, borderRadius: 14, padding: 14, gap: 12 }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Label style={{ color: C.gold }}>Rewards</Label>

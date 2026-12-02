@@ -83,7 +83,13 @@ app.post("/auth/verify", wrap(async (req, res) => {
 app.get("/me/rewards", wrap(async (req, res) => {
   const phone = phoneOf(req);
   if (!phone) return res.status(401).json({ message: "Sign in to see your rewards." });
-  res.json(await loyalty.summary(phone));
+  try {
+    res.json(await loyalty.summary(phone));
+  } catch (e) {
+    // Rewards switched off or Square's loyalty service down: the app hides rewards.
+    console.error("rewards unavailable", e);
+    res.json({ enrolled: false, balance: 0, tiers: [], available: [], next: null, unavailable: true });
+  }
 }));
 
 // The customer's most recent app/register order at our cafés, for "your usual".
@@ -133,7 +139,9 @@ app.post("/orders", wrap(async (req, res) => {
 
   const menu = await menuFor(input.locationId);
   const customerId = phone ? await findOrCreateCustomer(phone, input.name) : null;
-  const account = phone ? await loyalty.findOrEnroll(phone) : null;
+  // Rewards never block an order: if loyalty isn't available, the coffee still goes through.
+  const account = phone ? await loyalty.findOrEnroll(phone).catch((e) => { console.error("rewards unavailable", e); return null; }) : null;
+  if (input.rewardTierId && !account) throw new OrderProblem("Rewards aren't available right now, so the free drink can't be used. Your order wasn't charged.");
 
   let order = await createOrder(menu, input, phone, customerId);
   let reward: any = null;
@@ -157,6 +165,7 @@ app.post("/orders", wrap(async (req, res) => {
   }
 
   res.status(201).json({
+    pointEarned: !!account,
     orderId: order.id,
     status: statusOf(order),
     total: Number(order.total_money.amount) + input.tipCents,

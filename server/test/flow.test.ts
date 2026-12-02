@@ -11,7 +11,7 @@ const catalog = JSON.parse(readFileSync(new URL("./catalog.fixture.json", import
 const VINE = "LHYYEP4EX4CJE";
 const allWeek = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d) => ({ day_of_week: d, start_local_time: "00:00:00", end_local_time: "23:59:00" }));
 const calls: Array<{ method: string; path: string; body: any }> = [];
-let orderTotal = 735, failPayment = false;
+let orderTotal = 735, failPayment = false, loyaltyDown = false;
 
 const ok = (j: any) => new Response(JSON.stringify(j), { status: 200 });
 vi.stubGlobal("fetch", async (url: string, init: any) => {
@@ -22,8 +22,9 @@ vi.stubGlobal("fetch", async (url: string, init: any) => {
   if (path === "/catalog/search") return ok({ objects: catalog });
   if (path === "/orders/calculate") return ok({ order: { total_money: { amount: 792 }, total_tax_money: { amount: 57 } } });
   if (path === "/customers/search") return ok({ customers: [{ id: "CUST1" }] });
+  if (loyaltyDown && path.startsWith("/loyalty")) return new Response(JSON.stringify({ errors: [{ code: "INTERNAL_SERVER_ERROR" }] }), { status: 500 });
   if (path === "/loyalty/accounts/search") return ok({ loyalty_accounts: [{ id: "LA1", balance: 12 }] });
-  if (path === "/loyalty/programs/main") return ok({ program: { id: "P1", reward_tiers: [{ id: "T12", name: "Free Drink", points: 12 }] } });
+  if (path === "/loyalty/programs/main") return ok({ program: { id: "P1", status: "ACTIVE", reward_tiers: [{ id: "T12", name: "Free Drink", points: 12 }] } });
   if (path === "/orders" && init.method === "POST") return ok({ order: { id: "ORD1", location_id: VINE, total_money: { amount: orderTotal }, fulfillments: [{ state: "PROPOSED" }] } });
   if (path === "/loyalty/rewards") { orderTotal = 0; return ok({ reward: { id: "RW1" } }); }
   if (path === "/orders/ORD1") return ok({ order: { id: "ORD1", location_id: VINE, total_money: { amount: orderTotal }, fulfillments: [{ state: "PREPARED", pickup_details: {} }], line_items: [] } });
@@ -98,6 +99,17 @@ describe("order flow", () => {
     expect(r.body.message).toMatch(/declined/);
     expect(calls.some((c) => c.path === "/loyalty/rewards/RW1" && c.method === "DELETE")).toBe(true);
     failPayment = false;
+  });
+
+  it("still takes the order when rewards are switched off", async () => {
+    loyaltyDown = true;
+    const line = await latteLine();
+    const r = await request(app).post("/orders").set("Authorization", `Bearer ${token}`).send(base(line)).expect(201);
+    expect(r.body.pointEarned).toBe(false);
+    const rw = await request(app).get("/me/rewards").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(rw.body.unavailable).toBe(true);
+    await request(app).post("/orders").set("Authorization", `Bearer ${token}`).send(base(line, { rewardTierId: "T12" })).expect(409);
+    loyaltyDown = false;
   });
 
   it("reports order status from the café's fulfillment state", async () => {

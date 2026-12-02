@@ -14,7 +14,7 @@ const STEPS: { key: Status; title: string; sub: string }[] = [
 ];
 
 export default function OrderStatus() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, earned } = useLocalSearchParams<{ id: string; earned?: string }>();
   const insets = useSafeAreaInsets();
   const { name, cafe, token, setLastOrderId } = useStore();
   const [status, setStatus] = useState<Status>("received");
@@ -86,7 +86,7 @@ export default function OrderStatus() {
           </View>
         ) : null}
 
-        {token ? <Text style={{ textAlign: "center", fontFamily: F.semibold, fontSize: 12, color: C.gold }}>+1 point toward your free drink</Text> : null}
+        {token && earned === "1" ? <Text style={{ textAlign: "center", fontFamily: F.semibold, fontSize: 12, color: C.gold }}>+1 point toward your free drink</Text> : null}
       </ScrollView>
 
       <View style={{ position: "absolute", left: 22, right: 22, bottom: insets.bottom + 16 }}>

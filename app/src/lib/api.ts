@@ -14,6 +14,7 @@ export type IconKind = "hot" | "iced" | "frappe" | "tea" | "smoothie" | "espress
 export interface Item { id: string; name: string; section: string; description: string; variations: Variation[]; optionGroups: OptionGroup[]; icon: IconKind }
 export interface Menu { locationId: string; sections: { name: string; items: Item[] }[] }
 export interface Rewards {
+  unavailable?: boolean; // rewards switched off: the app hides them
   enrolled: boolean; balance: number;
   tiers: { id: string; name: string; points: number }[];
   available: { id: string; name: string; points: number }[];
@@ -54,7 +55,7 @@ export const api = {
   quote: (locationId: string, lines: CartLine[], rewardTierId?: string) =>
     call<Quote>("/orders/quote", { method: "POST", body: JSON.stringify({ locationId, lines, rewardTierId }) }),
   placeOrder: (body: unknown, token: string | null) =>
-    call<{ orderId: string; status: Status; total: number; cafe: { id: string; name: string } }>("/orders", { method: "POST", body: JSON.stringify(body), token }),
+    call<{ orderId: string; status: Status; total: number; pointEarned?: boolean; cafe: { id: string; name: string } }>("/orders", { method: "POST", body: JSON.stringify(body), token }),
   order: (id: string) =>
     call<{ orderId: string; status: Status; locationId: string; pickupAt: string | null; items: { name: string; variation: string; quantity: number; options: string[] }[] }>(`/orders/${id}`),
 };

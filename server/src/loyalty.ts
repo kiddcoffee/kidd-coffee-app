@@ -8,6 +8,7 @@ let programCache: { at: number; program: any } | null = null;
 export async function getProgram(): Promise<any> {
   if (programCache && Date.now() - programCache.at < 10 * 60 * 1000) return programCache.program;
   const { program } = await sq("GET", "/loyalty/programs/main");
+  if (program?.status !== "ACTIVE") throw new Error("Loyalty program isn't active");
   programCache = { at: Date.now(), program };
   return program;
 }

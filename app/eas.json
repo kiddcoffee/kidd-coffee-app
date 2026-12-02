@@ -28,7 +28,7 @@
       "env": {
         "SQUARE_ENVIRONMENT": "production",
         "KIDD_API_URL": "https://REPLACE-live-server-url",
-        "SQUARE_APPLICATION_ID": "REPLACE-production-sq0idp-id"
+        "SQUARE_APPLICATION_ID": "sq0idp-lypbQw370hTUPqlbm3spEg"
       }
     }
   },

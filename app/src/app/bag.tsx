@@ -59,6 +59,7 @@ export default function Bag() {
   const tipCents = quote ? Math.round((quote.subtotal - quote.discount) * tipPct / 100) : 0;
   const grand = quote ? quote.total + tipCents : 0;
 
+  let earned = false;
   async function charge(nonce: string) {
     try {
       const r = await api.placeOrder({
@@ -73,6 +74,7 @@ export default function Bag() {
       }, token);
       s.setName(name.trim());
       s.setLastOrderId(r.orderId);
+      earned = !!r.pointEarned;
       return { ok: true as const, orderId: r.orderId };
     } catch (e: any) {
       return { ok: false as const, message: e.message as string };
@@ -92,7 +94,7 @@ export default function Bag() {
       else if (wallet === "apple") await payWithApplePay(grand, run);
       else if (wallet === "google") { const r = await payWithGooglePay(grand, run); if (!r.paid && r.message) setError(r.message); }
     } finally { setBusy(false); }
-    if (orderId) { s.clearBag(); router.replace(`/order/${orderId}`); }
+    if (orderId) { s.clearBag(); router.replace({ pathname: "/order/[id]", params: { id: orderId, earned: earned ? "1" : "0" } }); }
   }
 
   if (!bag.length) {
@@ -178,9 +180,9 @@ export default function Bag() {
           <View style={{ height: 1, backgroundColor: C.gold }} />
           <Row label="Total" value={quote ? money(grand) : "…"} bold />
           <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.pine }}>
-            {token ? "This order earns a point toward your free drink." : "Sign in to earn a point toward a free drink."}
+            {rewards?.unavailable ? "" : token ? "This order earns a point toward your free drink." : "Sign in to earn a point toward a free drink."}
           </Text>
-          {!token ? (
+          {!token && !rewards?.unavailable ? (
             <Pressable accessibilityRole="button" onPress={() => router.push("/signin")} hitSlop={8}>
               <Text style={{ fontFamily: F.bold, fontSize: 13, color: C.navy, textDecorationLine: "underline" }}>Sign in with your phone</Text>
             </Pressable>
