@@ -10,7 +10,7 @@
 
 import { config, CAFE_NAMES } from "./config.js";
 import { sq, sqProduction, fetchCatalog } from "./square.js";
-import { buildMenu } from "./menu.js";
+import { buildMenu, SECTIONS } from "./menu.js";
 
 const LIVE_IDS = ["LHYYEP4EX4CJE", "L4H4N3DANYQHH", "L1XQ4D855T5BH"]; // Vine, Great American, Columbia Plaza
 
@@ -115,6 +115,9 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
       if (d.reporting_category?.id) cats.add(d.reporting_category.id);
       for (const t of d.tax_ids ?? []) taxes.add(t);
     }
+    // Only the categories the app sorts its menu by (Lattes, Frappes, ...).
+    const sectionCats = new Set(SECTIONS.flatMap(([, c]) => c));
+    for (const id of [...cats]) if (!sectionCats.has(byId.get(id)?.category_data?.name)) cats.delete(id);
     const pick = (set: Set<string>) => [...set].map((id) => byId.get(id)).filter(Boolean);
     const objects = [...pick(taxes), ...pick(cats), ...pick(lists), ...items];
 
@@ -128,6 +131,12 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
 
     const prepared = objects.map((o) => {
       const copy = remap(o, ids, locMap);
+      if (o.type === "CATEGORY") {
+        // Categories are shared by every café in Square: no per-café settings.
+        delete copy.present_at_all_locations; delete copy.present_at_location_ids; delete copy.absent_at_location_ids;
+        if (copy.category_data) delete copy.category_data.location_overrides;
+        return copy;
+      }
       Object.assign(copy, presence(o, locMap));
       const testLocIds = new Set(locMap.values());
       for (const [i, v] of (copy.item_data?.variations ?? []).entries()) {
@@ -139,6 +148,7 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
       // Drop references to anything we didn't copy (e.g. a category only used elsewhere).
       if (copy.item_data?.categories) copy.item_data.categories = copy.item_data.categories.filter((c: any) => String(c.id).startsWith("#"));
       if (copy.item_data?.reporting_category && !String(copy.item_data.reporting_category.id).startsWith("#")) delete copy.item_data.reporting_category;
+      if (copy.item_data?.category_id && !String(copy.item_data.category_id).startsWith("#")) delete copy.item_data.category_id;
       if (copy.item_data?.tax_ids) copy.item_data.tax_ids = copy.item_data.tax_ids.filter((t: string) => t.startsWith("#"));
       if (copy.category_data?.parent_category) delete copy.category_data.parent_category;
       if (copy.category_data?.root_category) delete copy.category_data.root_category;
@@ -158,11 +168,20 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
         await sq("POST", "/catalog/batch-upsert", { idempotency_key: `kidd-copy-${Date.now()}-${attempt}`, batches });
         break;
       } catch (e: any) {
-        const attr = /Attribute `([a-z0-9_]+)` is not supported/i.exec(e?.message ?? "")?.[1];
-        if (!attr || skipped.includes(attr) || attempt >= 15) throw e;
-        skipped.push(attr);
-        toWrite = toWrite.map((o) => stripKey(o, attr));
-        set("running", `Square doesn't accept "${attr}"; leaving it out and retrying`);
+        const msg: string = e?.message ?? "";
+        const attr = /Attribute `([a-z0-9_]+)` is not supported/i.exec(msg)?.[1];
+        const def = /Invalid attribute for definition ([a-z0-9_]+) .*?of type ([A-Z_]+)/.exec(msg);
+        if (attempt >= 15) throw e;
+        if (attr && !skipped.includes(attr)) {
+          skipped.push(attr);
+          toWrite = toWrite.map((o) => stripKey(o, attr));
+          set("running", `Square doesn't accept "${attr}"; leaving it out and retrying`);
+        } else if (def && !skipped.includes(`${def[2]}.${def[1]}`)) {
+          const [, key, type] = def;
+          skipped.push(`${type}.${key}`);
+          toWrite = toWrite.map((o) => { if (o.type !== type) return o; const c = { ...o }; delete c[key]; return c; });
+          set("running", `Square doesn't accept "${key}" on ${type}; leaving it out and retrying`);
+        } else throw e;
       }
     }
 

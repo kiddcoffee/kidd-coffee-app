@@ -35,6 +35,7 @@ vi.stubGlobal("fetch", async (url: string, init: any) => {
 });
 
 let upsert: any;
+const ids0 = (objs: any[]) => new Set(objs.map((o: any) => o.id));
 beforeAll(async () => {
   const { copyMenuToSandboxIfNeeded, copyStatus } = await import("../src/sandboxCopy.js");
   await copyMenuToSandboxIfNeeded();
@@ -68,10 +69,17 @@ describe("copy menu to the test account", () => {
     expect(names).toContain("Signature Latte");
     expect(names).not.toContain("Heineken");
     expect(names.some((x: string) => x.startsWith("*"))).toBe(false);
+    for (const o of objs.filter((o: any) => o.type === "CATEGORY")) {
+      expect(o.present_at_all_locations).toBeUndefined();
+      expect(o.present_at_location_ids).toBeUndefined();
+      expect(o.category_data.location_overrides).toBeUndefined();
+      expect(["Lattes", "Classic Coffee & Espresso", "Drip Coffee", "Frappes", "Coffee Alternatives", "Prepared Food", "Quick Food"]).toContain(o.category_data.name);
+    }
     for (const o of objs) {
       expect(o.id.startsWith("#")).toBe(true);
       expect(o.version).toBeUndefined();
       for (const m of o.item_data?.modifier_list_info ?? []) expect(m.modifier_list_id.startsWith("#")).toBe(true);
+      for (const c of o.item_data?.categories ?? []) expect(ids0(objs).has(c.id)).toBe(true);
       for (const v of o.item_data?.variations ?? []) expect(v.item_variation_data.item_id).toBe(o.id);
     }
     const ids = new Set(objs.map((o: any) => o.id));
