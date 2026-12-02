@@ -46,6 +46,11 @@
     "experiments": {
       "typedRoutes": true
     },
-    "owner": "kidd-coffee-co"
+    "owner": "kidd-coffee-co",
+    "extra": {
+      "eas": {
+        "projectId": "60674e9d-c6d8-4188-8b13-77e732b143d9"
+      }
+    }
   }
 }
