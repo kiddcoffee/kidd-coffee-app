@@ -2,10 +2,8 @@ import { config } from "./config.js";
 
 // Thin wrapper over Square's REST API. We call REST directly (instead of the
 // SDK) so responses keep Square's documented snake_case shape everywhere.
-const BASE =
-  config.squareEnv === "production"
-    ? "https://connect.squareup.com/v2"
-    : "https://connect.squareupsandbox.com/v2";
+const BASES = { production: "https://connect.squareup.com/v2", sandbox: "https://connect.squareupsandbox.com/v2" };
+const BASE = BASES[config.squareEnv];
 const VERSION = "2026-11-18";
 
 export class SquareError extends Error {
@@ -14,11 +12,21 @@ export class SquareError extends Error {
   }
 }
 
-export async function sq<T = any>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const res = await fetch(BASE + path, {
+type Method = "GET" | "POST" | "PUT" | "DELETE";
+export async function sq<T = any>(method: Method, path: string, body?: unknown): Promise<T> {
+  return sqWith(BASE, config.squareToken, method, path, body);
+}
+
+/** Read-only calls to the live account, used once to copy the menu into the test account. */
+export function sqProduction<T = any>(token: string, path: string, body?: unknown): Promise<T> {
+  return sqWith(BASES.production, token, body === undefined ? "GET" : "POST", path, body);
+}
+
+async function sqWith<T>(base: string, token: string, method: Method, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(base + path, {
     method,
     headers: {
-      Authorization: `Bearer ${config.squareToken}`,
+      Authorization: `Bearer ${token}`,
       "Square-Version": VERSION,
       "Content-Type": "application/json",
     },
@@ -30,12 +38,13 @@ export async function sq<T = any>(method: "GET" | "POST" | "PUT" | "DELETE", pat
 }
 
 /** Pages through SearchCatalogObjects and returns every object. */
-export async function fetchCatalog(): Promise<any[]> {
+export async function fetchCatalog(call: (path: string, body: unknown) => Promise<any> = (p, b) => sq("POST", p, b),
+  types = ["ITEM", "CATEGORY", "MODIFIER_LIST"]): Promise<any[]> {
   const all: any[] = [];
   let cursor: string | undefined;
   do {
-    const page: any = await sq("POST", "/catalog/search", {
-      object_types: ["ITEM", "CATEGORY", "MODIFIER_LIST"],
+    const page: any = await call("/catalog/search", {
+      object_types: types,
       include_deleted_objects: false,
       limit: 1000,
       cursor,

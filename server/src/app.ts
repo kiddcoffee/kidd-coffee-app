@@ -1,9 +1,10 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import { z } from "zod";
-import { config } from "./config.js";
+import { config, CAFE_NAMES } from "./config.js";
 import { sq, fetchCatalog, SquareError } from "./square.js";
 import { buildMenu, type Menu } from "./menu.js";
+import { copyStatus } from "./sandboxCopy.js";
 import { isOpen, todayLabel } from "./hours.js";
 import { normalizePhone, sendCode, checkCode, issueToken, readToken, allowSend } from "./auth.js";
 import * as loyalty from "./loyalty.js";
@@ -22,12 +23,16 @@ let locCache: { at: number; list: any[] } | null = null;
 async function cafes() {
   if (locCache && Date.now() - locCache.at < 10 * 60 * 1000) return locCache.list;
   const { locations } = await sq("GET", "/locations");
-  const list = config.locationIds
-    .map((id) => (locations as any[]).find((l) => l.id === id && l.status === "ACTIVE"))
-    .filter(Boolean);
+  const active = (locations as any[]).filter((l) => l.status === "ACTIVE");
+  let list = config.locationIds.map((id) => active.find((l) => l.id === id)).filter(Boolean);
+  // In Square's test account the cafés have different IDs, so match by name.
+  if (!list.length && config.squareEnv === "sandbox") list = CAFE_NAMES.map((n) => active.find((l) => l.name === n)).filter(Boolean);
   locCache = { at: Date.now(), list };
   return list;
 }
+
+const appLocationIds = async () => (await cafes()).map((l) => l.id as string);
+export const resetLocationCache = () => { locCache = null; catalogCache = null; };
 
 app.get("/cafes", wrap(async (_req, res) => {
   const now = new Date();
@@ -52,7 +57,7 @@ app.get("/cafes", wrap(async (_req, res) => {
 // ---------- menu (live from Square, cached 5 min) ----------
 let catalogCache: { at: number; objects: any[] } | null = null;
 async function menuFor(locationId: string): Promise<Menu> {
-  if (!config.locationIds.includes(locationId)) throw new OrderProblem("That café isn't in the app.");
+  if (!(await appLocationIds()).includes(locationId)) throw new OrderProblem("That café isn't in the app.");
   if (!catalogCache || Date.now() - catalogCache.at > 5 * 60 * 1000) catalogCache = { at: Date.now(), objects: await fetchCatalog() };
   return buildMenu(catalogCache.objects, locationId);
 }
@@ -89,7 +94,7 @@ app.get("/me/usual", wrap(async (req, res) => {
   const customerId = s.customers?.[0]?.id;
   if (!customerId) return res.json(null);
   const r: any = await sq("POST", "/orders/search", {
-    location_ids: config.locationIds,
+    location_ids: await appLocationIds(),
     query: { filter: { customer_filter: { customer_ids: [customerId] }, state_filter: { states: ["COMPLETED"] } },
              sort: { sort_field: "CLOSED_AT", sort_order: "DESC" } },
     limit: 1,
@@ -162,7 +167,7 @@ app.post("/orders", wrap(async (req, res) => {
 
 app.get("/orders/:id", wrap(async (req, res) => {
   const order = await getOrder(String(req.params.id));
-  if (!config.locationIds.includes(order.location_id)) return res.status(404).json({ message: "Order not found." });
+  if (!(await appLocationIds()).includes(order.location_id)) return res.status(404).json({ message: "Order not found." });
   res.json({
     orderId: order.id,
     status: statusOf(order),
@@ -175,7 +180,7 @@ app.get("/orders/:id", wrap(async (req, res) => {
   });
 }));
 
-app.get("/health", (_req, res) => res.json({ ok: true, env: config.squareEnv }));
+app.get("/health", (_req, res) => res.json({ ok: true, env: config.squareEnv, ...(copyStatus.state !== "idle" && copyStatus.state !== "skipped" ? { menuCopy: copyStatus } : {}) }));
 
 // ---------- errors: friendly words for customers, details in the log ----------
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

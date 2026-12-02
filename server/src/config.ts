@@ -24,8 +24,13 @@ export const config = {
   twilioToken: process.env.TWILIO_AUTH_TOKEN,
   twilioVerifyService: process.env.TWILIO_VERIFY_SERVICE_SID,
   // Minutes a fresh ASAP order takes before it is ready.
+  // One-time: copy the café menu from the live account into the test account.
+  copyFromProductionToken: process.env.COPY_FROM_PRODUCTION_TOKEN,
   asapMinutes: Number(process.env.ASAP_MINUTES ?? 8),
 };
+
+// Café names, used to find the cafés in Square's test account.
+export const CAFE_NAMES = ["Vine Street", "Great American Tower", "Columbia Plaza"];
 
 export const devAuth = !config.twilioSid || !config.twilioToken || !config.twilioVerifyService;
 if (devAuth && config.squareEnv === "production") {
