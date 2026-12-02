@@ -18,6 +18,9 @@
         "SQUARE_ENVIRONMENT": "sandbox",
         "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
         "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "production": {
