@@ -28,6 +28,14 @@
       }
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 28
+          }
+        }
+      ],
       "expo-router",
       "expo-secure-store",
       "expo-font",
