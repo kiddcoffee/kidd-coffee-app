@@ -1,19 +1,35 @@
 {
-  "cli": { "appVersionSource": "remote" },
+  "cli": {
+    "appVersionSource": "remote"
+  },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://kidd-coffee-app.onrender.com" }
+      "env": {
+        "SQUARE_ENVIRONMENT": "sandbox",
+        "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
+        "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "env": { "SQUARE_ENVIRONMENT": "sandbox", "KIDD_API_URL": "https://kidd-coffee-app.onrender.com" }
+      "env": {
+        "SQUARE_ENVIRONMENT": "sandbox",
+        "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
+        "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "env": { "SQUARE_ENVIRONMENT": "production", "KIDD_API_URL": "https://REPLACE-live-server-url" }
+      "env": {
+        "SQUARE_ENVIRONMENT": "production",
+        "KIDD_API_URL": "https://REPLACE-live-server-url",
+        "SQUARE_APPLICATION_ID": "REPLACE-production-sq0idp-id"
+      }
     }
   },
-  "submit": { "production": {} }
+  "submit": {
+    "production": {}
+  }
 }
