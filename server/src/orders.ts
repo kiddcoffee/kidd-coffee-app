@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sq } from "./square.js";
 import { indexMenu, type Menu } from "./menu.js";
 import { config } from "./config.js";
+import { PUSH_TOKEN_KEY, isPushToken } from "./notify.js";
 
 export const CartLine = z.object({
   variationId: z.string().min(1),
@@ -21,6 +22,7 @@ export const OrderInput = z.object({
   sourceId: z.string().min(1), // card / Apple Pay / Google Pay token from In-App Payments
   verificationToken: z.string().optional(),
   idempotencyKey: z.string().uuid(),
+  pushToken: z.string().max(200).refine(isPushToken).optional(), // "order ready" notification
 });
 export type OrderInput = z.infer<typeof OrderInput>;
 
@@ -84,6 +86,7 @@ export async function createOrder(menu: Menu, input: OrderInput, phone: string |
       location_id: input.locationId,
       ...(customerId ? { customer_id: customerId } : {}),
       source: { name: "Kidd Coffee App" },
+      ...(input.pushToken ? { metadata: { [PUSH_TOKEN_KEY]: input.pushToken } } : {}),
       line_items: toLineItems(menu, input.lines),
       fulfillments: [{ type: "PICKUP", state: "PROPOSED", pickup_details: pickupDetails(input, phone) }],
       pricing_options: { auto_apply_taxes: true },

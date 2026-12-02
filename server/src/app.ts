@@ -32,6 +32,7 @@ async function cafes() {
 }
 
 const appLocationIds = async () => (await cafes()).map((l) => l.id as string);
+export const appCafes = async () => (await cafes()).map((l) => ({ id: l.id as string, name: l.name as string }));
 export const resetLocationCache = () => { locCache = null; catalogCache = null; };
 
 app.get("/cafes", wrap(async (_req, res) => {
@@ -115,6 +116,26 @@ app.get("/me/usual", wrap(async (req, res) => {
       optionNames: (li.modifiers ?? []).map((m: any) => m.name),
     })),
   });
+}));
+
+// Apple requires a way to delete your account from inside the app. Lane's
+// choice: the request is flagged in Square (customer group "App account
+// deletion requests") and the team handles it within 30 days, so in-store
+// points can be checked first.
+const DELETE_GROUP = "App account deletion requests";
+app.post("/me/delete-request", wrap(async (req, res) => {
+  const phone = phoneOf(req);
+  if (!phone) return res.status(401).json({ message: "Sign in first." });
+  const s: any = await sq("POST", "/customers/search", { query: { filter: { phone_number: { exact: phone } } }, limit: 10 });
+  const customers: any[] = s.customers ?? [];
+  if (customers.length) {
+    const g: any = await sq("GET", "/customers/groups?limit=50");
+    let group = (g.groups ?? []).find((x: any) => x.name === DELETE_GROUP);
+    if (!group) group = (await sq("POST", "/customers/groups", { idempotency_key: `grp-${DELETE_GROUP}`, group: { name: DELETE_GROUP } })).group;
+    for (const c of customers) await sq("PUT", `/customers/${c.id}/groups/${group.id}`);
+  }
+  console.log("account deletion requested", customers.map((c) => c.id).join(",") || "(no Square profile)");
+  res.json({ ok: true, message: "Got it. We'll delete your account and rewards within 30 days. You've been signed out." });
 }));
 
 // ---------- checkout ----------

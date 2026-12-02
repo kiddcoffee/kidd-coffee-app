@@ -6,6 +6,7 @@ import * as Crypto from "expo-crypto";
 import { api, type Quote, type Rewards } from "@/lib/api";
 import { getMenu, linesFromOrder } from "@/lib/menuCache";
 import { pickupSlots, type Slot } from "@/lib/slots";
+import { getPushToken } from "@/lib/push";
 import { initPayments, payWithApplePay, payWithCard, payWithGooglePay, walletAvailable } from "@/lib/payments";
 import { linePrice, useStore } from "@/lib/store";
 import { C, F, money } from "@/lib/theme";
@@ -60,6 +61,7 @@ export default function Bag() {
   const grand = quote ? quote.total + tipCents : 0;
 
   let earned = false;
+  let pushToken: string | undefined;
   async function charge(nonce: string) {
     try {
       const r = await api.placeOrder({
@@ -71,6 +73,7 @@ export default function Bag() {
         rewardTierId: reward?.id,
         sourceId: nonce,
         idempotencyKey: Crypto.randomUUID(),
+        pushToken,
       }, token);
       s.setName(name.trim());
       s.setLastOrderId(r.orderId);
@@ -87,6 +90,7 @@ export default function Bag() {
     if (!asap && !slot) { setError("Pick a pickup time."); return; }
     if (!quote) return;
     setBusy(true);
+    pushToken = await getPushToken(); // asks once: "Kidd Coffee would like to send you notifications"
     let orderId: string | null = null;
     const run = async (nonce: string) => { const r = await charge(nonce); if (r.ok) orderId = r.orderId; return r; };
     try {

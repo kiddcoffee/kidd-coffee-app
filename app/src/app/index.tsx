@@ -59,6 +59,12 @@ export default function Home() {
               <Label style={{ color: C.gold, letterSpacing: 3 }}>{greeting()}{name ? `, ${name}` : ""}</Label>
               <Text style={{ fontFamily: F.display, fontSize: 26, color: C.cream }}>What are we sipping?</Text>
             </View>
+            {token ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Your account" onPress={() => router.push("/signin")} hitSlop={8}
+                style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.gold }}>Account</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {token && rewards?.unavailable ? null : token && rewards ? (

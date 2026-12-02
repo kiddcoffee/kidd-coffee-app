@@ -11,11 +11,14 @@ const catalog = JSON.parse(readFileSync(new URL("./catalog.fixture.json", import
 const VINE = "LHYYEP4EX4CJE";
 const allWeek = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map((d) => ({ day_of_week: d, start_local_time: "00:00:00", end_local_time: "23:59:00" }));
 const calls: Array<{ method: string; path: string; body: any }> = [];
-let orderTotal = 735, failPayment = false, loyaltyDown = false;
+let orderTotal = 735, failPayment = false, loyaltyDown = false, groupMade = false;
+const pushes: any[] = [];
+const readyOrders: any[] = [];
 
 const ok = (j: any) => new Response(JSON.stringify(j), { status: 200 });
 vi.stubGlobal("fetch", async (url: string, init: any) => {
   const path = url.replace(/^https:\/\/connect\.squareupsandbox\.com\/v2/, "");
+  init = init ?? {};
   const body = init?.body ? JSON.parse(init.body) : undefined;
   calls.push({ method: init?.method ?? "GET", path, body });
   if (path === "/locations") return ok({ locations: [{ id: VINE, name: "Vine Street", status: "ACTIVE", timezone: "America/New_York", address: { address_line_1: "601 Vine St" }, business_hours: { periods: allWeek } }] });
@@ -33,6 +36,12 @@ vi.stubGlobal("fetch", async (url: string, init: any) => {
     return ok({ payment: { id: "PAY1", receipt_url: "https://squareup.com/receipt/x" } });
   }
   if (path.startsWith("/loyalty/accounts/LA1/accumulate")) return ok({ events: [] });
+  if (path === "/customers/groups?limit=50") return ok({ groups: groupMade ? [{ id: "G1", name: "App account deletion requests" }] : [] });
+  if (path === "/customers/groups") { groupMade = true; return ok({ group: { id: "G1", name: body.group.name } }); }
+  if (path === "/customers/CUST1/groups/G1") return ok({});
+  if (path === "/orders/search") return ok({ orders: readyOrders });
+  if (path.startsWith("/orders/") && init.method === "PUT") { const id = path.split("/")[2]; const o = readyOrders.find((x) => x.id === id); if (o) Object.assign(o.metadata, body.order.metadata); return ok({ order: o }); }
+  if (url.startsWith("https://exp.host/")) { pushes.push(body[0]); return ok({ data: [{ status: "ok", id: "t1" }] }); }
   if (path === "/loyalty/rewards/RW1") return ok({});
   return new Response(JSON.stringify({ errors: [{ code: "NOT_MOCKED", detail: path }] }), { status: 404 });
 });
@@ -110,6 +119,37 @@ describe("order flow", () => {
     expect(rw.body.unavailable).toBe(true);
     await request(app).post("/orders").set("Authorization", `Bearer ${token}`).send(base(line, { rewardTierId: "T12" })).expect(409);
     loyaltyDown = false;
+  });
+
+  it("saves the phone's notification token on the Square order", async () => {
+    calls.length = 0; orderTotal = 735;
+    const line = await latteLine();
+    await request(app).post("/orders").set("Authorization", `Bearer ${token}`).send(base(line, { pushToken: "ExponentPushToken[abcdefghijklmnop]" })).expect(201);
+    const order = calls.find((c) => c.path === "/orders" && c.method === "POST")!.body.order;
+    expect(order.metadata).toEqual({ kidd_push_token: "ExponentPushToken[abcdefghijklmnop]" });
+    await request(app).post("/orders").send(base(line, { pushToken: "not-a-token" })).expect(400);
+  });
+
+  it("sends one 'it's ready' notification when the crew marks an order ready", async () => {
+    const { checkReadyOrders } = await import("../src/notify.js");
+    readyOrders.push(
+      { id: "R1", version: 3, location_id: VINE, metadata: { kidd_push_token: "ExponentPushToken[abcdefghijklmnop]" }, fulfillments: [{ state: "PREPARED", pickup_details: { recipient: { display_name: "Lane" } } }] },
+      { id: "R2", version: 1, location_id: VINE, metadata: {}, fulfillments: [{ state: "PREPARED" }] },
+    );
+    expect(await checkReadyOrders([VINE], () => "Vine Street")).toBe(1);
+    expect(pushes[0]).toMatchObject({ to: "ExponentPushToken[abcdefghijklmnop]", title: "It's ready, Lane!", body: "Come grab it at Vine Street while it's perfect.", data: { orderId: "R1" } });
+    expect(readyOrders[0].metadata.kidd_ready_notified).toBe("1");
+    expect(await checkReadyOrders([VINE], () => "Vine Street")).toBe(0); // never twice
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("flags a deletion request on the customer in Square", async () => {
+    calls.length = 0;
+    await request(app).post("/me/delete-request").expect(401);
+    const r = await request(app).post("/me/delete-request").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(r.body.ok).toBe(true);
+    expect(calls.some((c) => c.path === "/customers/groups" && c.body.group.name === "App account deletion requests")).toBe(true);
+    expect(calls.some((c) => c.path === "/customers/CUST1/groups/G1" && c.method === "PUT")).toBe(true);
   });
 
   it("reports order status from the café's fulfillment state", async () => {

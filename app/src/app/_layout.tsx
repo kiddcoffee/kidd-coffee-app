@@ -1,4 +1,6 @@
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { orderIdFrom } from "@/lib/push";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import { Montserrat_400Regular } from "@expo-google-fonts/montserrat/400Regular";
@@ -18,6 +20,14 @@ function Gate() {
   const { ready } = useStore();
   const [fonts] = useFonts({ Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold, DMSerifDisplay_400Regular });
   useEffect(() => { if (ready && fonts) SplashScreen.hideAsync(); }, [ready, fonts]);
+  // Tapping "It's ready" opens that order.
+  useEffect(() => {
+    if (!ready || !fonts) return;
+    const open = (r: Notifications.NotificationResponse | null) => { const id = orderIdFrom(r); if (id) router.push(`/order/${id}`); };
+    open(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [ready, fonts]);
   if (!ready || !fonts) return null;
   return (
     <>

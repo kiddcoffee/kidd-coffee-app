@@ -50,6 +50,7 @@ export const api = {
   menu: (locationId: string) => call<Menu>(`/menu/${locationId}`),
   startSignIn: (phone: string) => call<{ ok: true }>("/auth/start", { method: "POST", body: JSON.stringify({ phone }) }),
   verify: (phone: string, code: string) => call<{ token: string }>("/auth/verify", { method: "POST", body: JSON.stringify({ phone, code }) }),
+  requestDeletion: (token: string) => call<{ ok: true; message: string }>("/me/delete-request", { method: "POST", token }),
   rewards: (token: string) => call<Rewards>("/me/rewards", { token }),
   usual: (token: string) => call<Usual | null>("/me/usual", { token }),
   quote: (locationId: string, lines: CartLine[], rewardTierId?: string) =>
