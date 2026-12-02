@@ -25,7 +25,20 @@ const set = (state: CopyStatus["state"], detail: string) => {
 const DROP_KEYS = new Set(["version", "updated_at", "created_at", "catalog_v1_ids", "image_ids", "channels",
   "ecom_uri", "ecom_image_uris", "is_deleted", "present_at_all_locations_v2", "location_overrides_v2", "image_id",
   "team_member_ids", "item_variation_vendor_info_ids", "item_variation_vendor_infos", "measurement_unit_id",
-  "item_options", "item_option_values", "custom_attribute_values"]);
+  "item_options", "item_option_values", "custom_attribute_values",
+  // Newer live-account settings the public API won't accept.
+  "use_location_fulfillment_methods"]);
+
+/** Removes every key with this name, at any depth. */
+function stripKey(value: any, key: string): any {
+  if (Array.isArray(value)) return value.map((v) => stripKey(v, key));
+  if (value && typeof value === "object") {
+    const out: any = {};
+    for (const [k, v] of Object.entries(value)) if (k !== key) out[k] = stripKey(v, key);
+    return out;
+  }
+  return value;
+}
 
 /** Deep copy that swaps live IDs for "#temp" IDs (catalog) or test IDs (locations). */
 function remap(value: any, ids: Set<string>, locs: Map<string, string>): any {
@@ -134,11 +147,27 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
     });
 
     set("running", `writing ${prepared.length} menu objects`);
-    const batches: any[] = [];
-    for (let i = 0; i < prepared.length; i += 100) batches.push({ objects: prepared.slice(i, i + 100) });
-    await sq("POST", "/catalog/batch-upsert", { idempotency_key: `kidd-copy-${Date.now()}`, batches });
+    // If Square refuses a setting it doesn't support ("Attribute `x` is not
+    // supported..."), drop that setting everywhere and try again.
+    let toWrite = prepared;
+    const skipped: string[] = [];
+    for (let attempt = 0; ; attempt++) {
+      const batches: any[] = [];
+      for (let i = 0; i < toWrite.length; i += 100) batches.push({ objects: toWrite.slice(i, i + 100) });
+      try {
+        await sq("POST", "/catalog/batch-upsert", { idempotency_key: `kidd-copy-${Date.now()}-${attempt}`, batches });
+        break;
+      } catch (e: any) {
+        const attr = /Attribute `([a-z0-9_]+)` is not supported/i.exec(e?.message ?? "")?.[1];
+        if (!attr || skipped.includes(attr) || attempt >= 15) throw e;
+        skipped.push(attr);
+        toWrite = toWrite.map((o) => stripKey(o, attr));
+        set("running", `Square doesn't accept "${attr}"; leaving it out and retrying`);
+      }
+    }
 
-    set("done", `copied 3 cafés and ${items.length} menu items (${lists.size} option lists, ${cats.size} categories, ${taxes.size} taxes)`);
+    set("done", `copied 3 cafés and ${items.length} menu items (${lists.size} option lists, ${cats.size} categories, ${taxes.size} taxes)` +
+      (skipped.length ? `; left out unsupported settings: ${skipped.join(", ")}` : ""));
   } catch (e: any) {
     set("failed", e?.message ?? String(e));
   }

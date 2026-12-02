@@ -7,7 +7,8 @@ process.env.SESSION_SECRET = "s";
 process.env.SQUARE_ENVIRONMENT = "sandbox";
 process.env.COPY_FROM_PRODUCTION_TOKEN = "live-token";
 
-const catalog = JSON.parse(readFileSync(new URL("./catalog.fixture.json", import.meta.url), "utf8")).objects;
+const catalog = JSON.parse(readFileSync(new URL("./catalog.fixture.json", import.meta.url), "utf8")).objects
+  .map((o: any) => (o.type === "ITEM" ? { ...o, item_data: { ...o.item_data, some_new_setting: true } } : o));
 const hours = { periods: [{ day_of_week: "MON", start_local_time: "07:00:00", end_local_time: "15:00:00" }] };
 const live = [
   { id: "LHYYEP4EX4CJE", name: "Vine Street" }, { id: "L4H4N3DANYQHH", name: "Great American Tower" },
@@ -25,7 +26,11 @@ vi.stubGlobal("fetch", async (url: string, init: any) => {
   if (url.endsWith("/locations") && init.method === "GET") return ok({ locations: isLive ? live : [{ id: "DEFAULT", name: "Default Test Account", status: "ACTIVE" }] });
   if (url.endsWith("/locations") && init.method === "POST") return ok({ location: { id: `TEST${++n}`, name: body.location.name } });
   if (url.endsWith("/catalog/search")) return ok(isLive ? { objects: catalog } : { objects: [] });
-  if (url.endsWith("/catalog/batch-upsert")) return ok({ objects: [] });
+  if (url.endsWith("/catalog/batch-upsert")) {
+    // Like the real API: refuse a field it doesn't support, the first time it sees it.
+    if (JSON.stringify(body).includes("\"some_new_setting\"")) return new Response(JSON.stringify({ errors: [{ code: "BAD_REQUEST", detail: "Attribute `some_new_setting` is not supported for your API version." }] }), { status: 400 });
+    return ok({ objects: [] });
+  }
   return new Response("{}", { status: 404 });
 });
 
@@ -34,7 +39,10 @@ beforeAll(async () => {
   const { copyMenuToSandboxIfNeeded, copyStatus } = await import("../src/sandboxCopy.js");
   await copyMenuToSandboxIfNeeded();
   expect(copyStatus.state).toBe("done");
-  upsert = calls.find((c) => c.url.endsWith("/catalog/batch-upsert"))!.body;
+  const ups = calls.filter((c) => c.url.endsWith("/catalog/batch-upsert"));
+  expect(ups.length).toBe(2); // refused once, then retried without the setting
+  upsert = ups[1].body;
+  expect(copyStatus.detail).toContain("some_new_setting");
 });
 
 describe("copy menu to the test account", () => {
@@ -54,6 +62,8 @@ describe("copy menu to the test account", () => {
     const objs = upsert.batches.flatMap((b: any) => b.objects);
     const text = JSON.stringify(objs);
     for (const liveId of ["LHYYEP4EX4CJE", "L4H4N3DANYQHH", "L1XQ4D855T5BH", "LNFJAE6Q01SJA"]) expect(text).not.toContain(liveId);
+    expect(text).not.toContain("use_location_fulfillment_methods");
+    expect(text).not.toContain("some_new_setting");
     const names = objs.filter((o: any) => o.type === "ITEM").map((o: any) => o.item_data.name);
     expect(names).toContain("Signature Latte");
     expect(names).not.toContain("Heineken");
