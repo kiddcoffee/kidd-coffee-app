@@ -54,7 +54,7 @@ export default function Home() {
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
         <View style={{ backgroundColor: C.navy, paddingTop: insets.top + 16, paddingHorizontal: 22, paddingBottom: 24, gap: 18, borderBottomWidth: 3, borderBottomColor: C.gold }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Image source={require("../../assets/kidd-logo.png")} accessibilityLabel="The Kidd Coffee Co." style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#fff" }} />
+            <Image source={require("../../assets/kidd-logo.png")} accessibilityLabel="Kidd Coffee" style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#fff" }} />
             <View style={{ flex: 1 }}>
               <Label style={{ color: C.gold, letterSpacing: 3 }}>{greeting()}{name ? `, ${name}` : ""}</Label>
               <Text style={{ fontFamily: F.display, fontSize: 26, color: C.cream }}>What are we sipping?</Text>

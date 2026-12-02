@@ -50,7 +50,7 @@ export default function OrderStatus() {
     <View style={{ flex: 1, backgroundColor: C.navy }}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 40, paddingHorizontal: 22, paddingBottom: 140, gap: 22 }}>
         <View style={{ alignItems: "center", gap: 12 }}>
-          <Image source={require("../../../assets/kidd-logo.png")} accessibilityLabel="The Kidd Coffee Co." style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: "#fff" }} />
+          <Image source={require("../../../assets/kidd-logo.png")} accessibilityLabel="Kidd Coffee" style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: "#fff" }} />
           <Label style={{ color: C.gold, letterSpacing: 3 }}>{cafe?.name ?? "Kidd Coffee"}</Label>
           <Text accessibilityRole="header" style={{ fontFamily: F.display, fontSize: 34, color: C.cream, textAlign: "center" }}>{copy[status][0]}</Text>
           <Text style={{ fontFamily: F.body, fontSize: 14, lineHeight: 21, color: "#E6DCC6", textAlign: "center", maxWidth: 300 }}>{copy[status][1]}</Text>
