@@ -74,11 +74,6 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
   try {
     set("running", "checking the test account");
     const { locations: testLocs = [] } = await sq("GET", "/locations");
-    const have = new Set((testLocs as any[]).map((l) => l.name));
-    if (CAFE_NAMES.every((n) => have.has(n))) {
-      const items = await sq("POST", "/catalog/search", { object_types: ["ITEM"], limit: 1 });
-      if (items.objects?.length) { set("done", "test account already has the cafés and menu"); return; }
-    }
 
     // 1. Cafés
     set("running", "copying cafés");
@@ -106,6 +101,20 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
     for (const loc of LIVE_IDS) for (const s of buildMenu(all, loc).sections) for (const i of s.items) keepItems.add(i.id);
 
     const items = all.filter((o) => keepItems.has(o.id));
+
+    // Already fully copied? Then nothing to do. Otherwise clear the TEST
+    // account's menu (left over from an earlier attempt) and copy fresh.
+    const testCatalog = await fetchCatalog(undefined, ["ITEM", "CATEGORY", "MODIFIER_LIST", "TAX"]);
+    const testItemNames = new Set(testCatalog.filter((o) => o.type === "ITEM").map((o) => o.item_data?.name));
+    if (items.every((i) => testItemNames.has(i.item_data.name)) && testItemNames.size === items.length) {
+      set("done", `test account already has the cafés and all ${items.length} menu items`);
+      return;
+    }
+    if (testCatalog.length) {
+      set("running", `clearing ${testCatalog.length} leftover test-menu objects`);
+      const ids = testCatalog.map((o) => o.id);
+      for (let i = 0; i < ids.length; i += 200) await sq("POST", "/catalog/batch-delete", { object_ids: ids.slice(i, i + 200) });
+    }
     const lists = new Set<string>(), cats = new Set<string>(), taxes = new Set<string>();
     for (const it of items) {
       const d = it.item_data;
@@ -163,33 +172,55 @@ export async function copyMenuToSandboxIfNeeded(): Promise<void> {
       return copy;
     });
 
-    set("running", `writing ${prepared.length} menu objects`);
-    // If Square refuses a setting it doesn't support ("Attribute `x` is not
-    // supported..."), drop that setting everywhere and try again.
-    let toWrite = prepared;
+    // Write in stages, because Square only links temporary "#" IDs within a
+    // single batch: first taxes, categories and option lists, then the items
+    // (pointing at the real IDs Square handed back), a few at a time.
     const skipped: string[] = [];
-    for (let attempt = 0; ; attempt++) {
-      const batches: any[] = [];
-      for (let i = 0; i < toWrite.length; i += 100) batches.push({ objects: toWrite.slice(i, i + 100) });
-      try {
-        await sq("POST", "/catalog/batch-upsert", { idempotency_key: `kidd-copy-${Date.now()}-${attempt}`, batches });
-        break;
-      } catch (e: any) {
-        const msg: string = e?.message ?? "";
-        const attr = /Attribute `([a-z0-9_]+)` is not supported/i.exec(msg)?.[1];
-        const def = /Invalid attribute for definition ([a-z0-9_]+) .*?of type ([A-Z_]+)/.exec(msg);
-        if (attempt >= 15) throw e;
-        if (attr && !skipped.includes(attr)) {
-          skipped.push(attr);
-          toWrite = toWrite.map((o) => stripKey(o, attr));
-          set("running", `Square doesn't accept "${attr}"; leaving it out and retrying`);
-        } else if (def && !skipped.includes(`${def[2]}.${def[1]}`)) {
-          const [, key, type] = def;
-          skipped.push(`${type}.${key}`);
-          toWrite = toWrite.map((o) => { if (o.type !== type) return o; const c = { ...o }; delete c[key]; return c; });
-          set("running", `Square doesn't accept "${key}" on ${type}; leaving it out and retrying`);
-        } else throw e;
+    const realId = new Map<string, string>();
+    const swapIds = (v: any): any =>
+      Array.isArray(v) ? v.map(swapIds)
+      : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapIds(x)]))
+      : typeof v === "string" && realId.has(v) ? realId.get(v) : v;
+    const applySkips = (o: any) => {
+      let c = o;
+      for (const sk of skipped) {
+        const [type, key] = sk.includes(".") ? sk.split(".") : [null, sk];
+        if (type) { if (c.type === type) { c = { ...c }; delete c[key]; } }
+        else c = stripKey(c, key);
       }
+      return c;
+    };
+
+    // If Square refuses a setting it doesn't support, drop that setting and retry.
+    async function upsert(objects: any[], label: string) {
+      for (let attempt = 0; ; attempt++) {
+        const batch = objects.map((o) => applySkips(swapIds(o)));
+        try {
+          const r: any = await sq("POST", "/catalog/batch-upsert", {
+            idempotency_key: `kidd-copy-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            batches: [{ objects: batch }],
+          });
+          for (const m of r.id_mappings ?? []) realId.set(m.client_object_id, m.object_id);
+          return;
+        } catch (e: any) {
+          const msg: string = e?.message ?? "";
+          const attr = /Attribute `([a-z0-9_]+)` is not supported/i.exec(msg)?.[1];
+          const def = /Invalid attribute for definition ([a-z0-9_]+) .*?of type ([A-Z_]+)/.exec(msg);
+          const key = attr ?? (def ? `${def[2]}.${def[1]}` : null);
+          if (!key || skipped.includes(key) || attempt >= 15) throw new Error(`${label}: ${msg}`);
+          skipped.push(key);
+          set("running", `Square doesn't accept "${key}"; leaving it out and retrying`);
+        }
+      }
+    }
+
+    const base = prepared.filter((o) => o.type !== "ITEM");
+    const itemObjs = prepared.filter((o) => o.type === "ITEM");
+    set("running", `writing ${base.length} categories, option lists and taxes`);
+    for (let i = 0; i < base.length; i += 200) await upsert(base.slice(i, i + 200), "categories/options");
+    for (let i = 0; i < itemObjs.length; i += 20) {
+      set("running", `writing menu items ${i + 1}–${Math.min(i + 20, itemObjs.length)} of ${itemObjs.length}`);
+      await upsert(itemObjs.slice(i, i + 20), "items");
     }
 
     set("done", `copied 3 cafés and ${items.length} menu items (${lists.size} option lists, ${cats.size} categories, ${taxes.size} taxes)` +

@@ -16,6 +16,9 @@ const live = [
 ].map((l) => ({ ...l, status: "ACTIVE", timezone: "America/New_York", address: { address_line_1: "x" }, business_hours: hours }));
 
 const calls: { url: string; auth: string; method: string; body: any }[] = [];
+const testStore = new Map<string, any>(); // what the fake test account holds
+// A leftover from an earlier failed attempt, which the copy must clear.
+testStore.set("LEFTOVER1", { type: "CATEGORY", id: "LEFTOVER1", category_data: { name: "Lattes" } });
 let n = 0;
 vi.stubGlobal("fetch", async (url: string, init: any) => {
   const body = init?.body ? JSON.parse(init.body) : undefined;
@@ -25,11 +28,33 @@ vi.stubGlobal("fetch", async (url: string, init: any) => {
   if (isLive && init.method !== "GET" && !url.endsWith("/catalog/search")) throw new Error("wrote to the live account!");
   if (url.endsWith("/locations") && init.method === "GET") return ok({ locations: isLive ? live : [{ id: "DEFAULT", name: "Default Test Account", status: "ACTIVE" }] });
   if (url.endsWith("/locations") && init.method === "POST") return ok({ location: { id: `TEST${++n}`, name: body.location.name } });
-  if (url.endsWith("/catalog/search")) return ok(isLive ? { objects: catalog } : { objects: [] });
+  if (url.endsWith("/catalog/search")) return ok(isLive ? { objects: catalog } : { objects: [...testStore.values()] });
+  if (url.endsWith("/catalog/batch-delete")) { for (const id of body.object_ids) testStore.delete(id); return ok({ deleted_object_ids: body.object_ids }); }
   if (url.endsWith("/catalog/batch-upsert")) {
-    // Like the real API: refuse a field it doesn't support, the first time it sees it.
-    if (JSON.stringify(body).includes("\"some_new_setting\"")) return new Response(JSON.stringify({ errors: [{ code: "BAD_REQUEST", detail: "Attribute `some_new_setting` is not supported for your API version." }] }), { status: 400 });
-    return ok({ objects: [] });
+    const bad = (detail: string) => new Response(JSON.stringify({ errors: [{ code: "BAD_REQUEST", detail }] }), { status: 400 });
+    // Like the real API: refuse a field it doesn't support.
+    if (JSON.stringify(body).includes("\"some_new_setting\"")) return bad("Attribute `some_new_setting` is not supported for your API version.");
+    const mappings: any[] = [];
+    for (const b of body.batches) {
+      // Like the real API: "#temp" IDs only resolve inside the same batch.
+      const defined = new Set<string>();
+      const collect = (o: any) => { defined.add(o.id); for (const v of o.item_data?.variations ?? []) defined.add(v.id); for (const m of o.modifier_list_data?.modifiers ?? []) defined.add(m.id); };
+      b.objects.forEach(collect);
+      const refs = JSON.stringify(b.objects).match(/"#[A-Z0-9]+"/g) ?? [];
+      for (const r of refs) if (!defined.has(JSON.parse(r))) return bad(`references unknown object ${JSON.parse(r)}`);
+      // Real IDs for everything, and remember what was written.
+      const map = new Map<string, string>();
+      for (const id of defined) { const real = "R" + id.slice(1); map.set(id, real); mappings.push({ client_object_id: id, object_id: real }); }
+      for (const o of b.objects) {
+        const saved = JSON.parse(JSON.stringify(o).replace(/"#([A-Z0-9]+)"/g, (_m, id) => JSON.stringify(map.get("#" + id))));
+        for (const ref of JSON.stringify(saved).match(/"R[A-Z0-9]{10,}"/g) ?? []) {
+          const id = JSON.parse(ref);
+          if (!map.has("#" + id.slice(1)) && ![...testStore.values()].some((s: any) => JSON.stringify(s).includes(`"id":"${id}"`))) return bad(`references unknown object ${id}`);
+        }
+        testStore.set(saved.id, saved);
+      }
+    }
+    return ok({ objects: [], id_mappings: mappings });
   }
   return new Response("{}", { status: 404 });
 });
@@ -40,13 +65,16 @@ beforeAll(async () => {
   const { copyMenuToSandboxIfNeeded, copyStatus } = await import("../src/sandboxCopy.js");
   await copyMenuToSandboxIfNeeded();
   expect(copyStatus.state).toBe("done");
-  const ups = calls.filter((c) => c.url.endsWith("/catalog/batch-upsert"));
-  expect(ups.length).toBe(2); // refused once, then retried without the setting
-  upsert = ups[1].body;
   expect(copyStatus.detail).toContain("some_new_setting");
+  // What ended up in the fake test account, as Square would return it.
+  upsert = { batches: [{ objects: [...testStore.values()] }] };
 });
 
 describe("copy menu to the test account", () => {
+  it("clears leftovers from an earlier attempt", () => {
+    expect(testStore.has("LEFTOVER1")).toBe(false);
+  });
+
   it("only reads from the live account, with the live token", () => {
     for (const c of calls.filter((c) => c.url.startsWith("https://connect.squareup.com"))) {
       expect(c.auth).toBe("Bearer live-token");
@@ -77,9 +105,9 @@ describe("copy menu to the test account", () => {
       expect(["Lattes", "Classic Coffee & Espresso", "Drip Coffee", "Frappes", "Coffee Alternatives", "Prepared Food", "Quick Food"]).toContain(o.category_data.name);
     }
     for (const o of objs) {
-      expect(o.id.startsWith("#")).toBe(true);
+      expect(o.id.startsWith("R")).toBe(true);
       expect(o.version).toBeUndefined();
-      for (const m of o.item_data?.modifier_list_info ?? []) expect(m.modifier_list_id.startsWith("#")).toBe(true);
+      for (const m of o.item_data?.modifier_list_info ?? []) expect(m.modifier_list_id.startsWith("R")).toBe(true);
       for (const c of o.item_data?.categories ?? []) expect(ids0(objs).has(c.id)).toBe(true);
       for (const v of o.item_data?.variations ?? []) expect(v.item_variation_data.item_id).toBe(o.id);
     }
