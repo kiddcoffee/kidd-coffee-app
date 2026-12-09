@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "350885511556",
+    "project_id": "kidd-coffee",
+    "storage_bucket": "kidd-coffee.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:350885511556:android:79bbbb02b89fd59a089dd1",
+        "android_client_info": {
+          "package_name": "com.kiddcoffee.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCeGGvQV7d9VVFFYMhDFQR-0d1oodIFijg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
