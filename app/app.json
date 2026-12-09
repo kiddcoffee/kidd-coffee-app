@@ -34,6 +34,9 @@
         {
           "android": {
             "minSdkVersion": 28
+          },
+          "ios": {
+            "deploymentTarget": "17.1"
           }
         }
       ],
