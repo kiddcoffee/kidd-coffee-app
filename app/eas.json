@@ -30,9 +30,27 @@
         "KIDD_API_URL": "https://REPLACE-live-server-url",
         "SQUARE_APPLICATION_ID": "sq0idp-lypbQw370hTUPqlbm3spEg"
       }
+    },
+    "testflight": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "env": {
+        "SQUARE_ENVIRONMENT": "sandbox",
+        "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
+        "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "testflight": {
+      "ios": {
+        "ascAppId": "REPLACE-with-App-Store-Connect-Apple-ID"
+      }
+    },
+    "production": {
+      "ios": {
+        "ascAppId": "REPLACE-with-App-Store-Connect-Apple-ID"
+      }
+    }
   }
 }

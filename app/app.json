@@ -16,7 +16,8 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "S8JVUW6QTC"
     },
     "android": {
       "package": "com.kiddcoffee.app",
