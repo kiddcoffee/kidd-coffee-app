@@ -10,6 +10,12 @@
         "SQUARE_ENVIRONMENT": "sandbox",
         "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
         "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      },
+      "android": {
+        "image": "latest"
+      },
+      "ios": {
+        "image": "latest"
       }
     },
     "preview": {
@@ -20,7 +26,11 @@
         "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "image": "latest"
+      },
+      "ios": {
+        "image": "latest"
       }
     },
     "production": {
@@ -29,6 +39,12 @@
         "SQUARE_ENVIRONMENT": "production",
         "KIDD_API_URL": "https://REPLACE-live-server-url",
         "SQUARE_APPLICATION_ID": "sq0idp-lypbQw370hTUPqlbm3spEg"
+      },
+      "android": {
+        "image": "latest"
+      },
+      "ios": {
+        "image": "latest"
       }
     },
     "testflight": {
@@ -38,18 +54,24 @@
         "SQUARE_ENVIRONMENT": "sandbox",
         "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
         "SQUARE_APPLICATION_ID": "sandbox-sq0idb-r0G-XyO4v2cQ19QJZYmFIw"
+      },
+      "android": {
+        "image": "latest"
+      },
+      "ios": {
+        "image": "latest"
       }
     }
   },
   "submit": {
     "testflight": {
       "ios": {
-        "ascAppId": "REPLACE-with-App-Store-Connect-Apple-ID"
+        "ascAppId": "6845144717"
       }
     },
     "production": {
       "ios": {
-        "ascAppId": "REPLACE-with-App-Store-Connect-Apple-ID"
+        "ascAppId": "6845144717"
       }
     }
   }
