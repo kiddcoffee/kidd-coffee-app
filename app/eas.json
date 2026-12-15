@@ -37,7 +37,7 @@
       "autoIncrement": true,
       "env": {
         "SQUARE_ENVIRONMENT": "production",
-        "KIDD_API_URL": "https://REPLACE-live-server-url",
+        "KIDD_API_URL": "https://kidd-coffee-app.onrender.com",
         "SQUARE_APPLICATION_ID": "sq0idp-lypbQw370hTUPqlbm3spEg"
       },
       "android": {
