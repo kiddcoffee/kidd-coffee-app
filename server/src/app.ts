@@ -31,8 +31,12 @@ async function cafes() {
   return list;
 }
 
+// Names customers see in the app. Square location names stay unchanged.
+const DISPLAY_NAMES: Record<string, string> = { L4H4N3DANYQHH: "Great American Bldgs." };
+const displayName = (l: any) => DISPLAY_NAMES[l.id as string] ?? (l.name as string);
+
 const appLocationIds = async () => (await cafes()).map((l) => l.id as string);
-export const appCafes = async () => (await cafes()).map((l) => ({ id: l.id as string, name: l.name as string }));
+export const appCafes = async () => (await cafes()).map((l) => ({ id: l.id as string, name: displayName(l) }));
 export const resetLocationCache = () => { locCache = null; catalogCache = null; };
 
 app.get("/cafes", wrap(async (_req, res) => {
@@ -41,7 +45,7 @@ app.get("/cafes", wrap(async (_req, res) => {
     const periods = l.business_hours?.periods ?? [];
     return {
       id: l.id,
-      name: l.name,
+      name: displayName(l),
       where: l.address?.address_line_2 ? `${l.address.address_line_2} · ${l.address.address_line_1}` : l.address?.address_line_1,
       description: l.description ?? "",
       hoursToday: todayLabel(periods, now, l.timezone),
@@ -160,7 +164,7 @@ app.post("/orders", wrap(async (req, res) => {
   const periods = cafe.business_hours?.periods ?? [];
   const when = "asap" in input.pickup ? new Date() : new Date(input.pickup.at);
   if (!isOpen(periods, when, cafe.timezone, "asap" in input.pickup ? config.asapMinutes : 0) || when.getTime() < Date.now() - 60000)
-    throw new OrderProblem(`${cafe.name} isn't open for that pickup time. Pick another time or café?`);
+    throw new OrderProblem(`${displayName(cafe)} isn't open for that pickup time. Pick another time or café?`);
   if (input.rewardTierId && !phone) throw new OrderProblem("Sign in to use your free drink.");
 
   const menu = await menuFor(input.locationId);
@@ -196,7 +200,7 @@ app.post("/orders", wrap(async (req, res) => {
     status: statusOf(order),
     total: Number(order.total_money.amount) + input.tipCents,
     receiptUrl: payment.receipt_url ?? null,
-    cafe: { id: cafe.id, name: cafe.name },
+    cafe: { id: cafe.id, name: displayName(cafe) },
   });
 }));
 
