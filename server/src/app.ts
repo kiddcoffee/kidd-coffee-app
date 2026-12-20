@@ -32,7 +32,7 @@ async function cafes() {
 }
 
 // Names customers see in the app. Square location names stay unchanged.
-const DISPLAY_NAMES: Record<string, string> = { L4H4N3DANYQHH: "Great American Bldgs." };
+const DISPLAY_NAMES: Record<string, string> = { L4H4N3DANYQHH: "Great American Bld." };
 const displayName = (l: any) => DISPLAY_NAMES[l.id as string] ?? (l.name as string);
 
 const appLocationIds = async () => (await cafes()).map((l) => l.id as string);
