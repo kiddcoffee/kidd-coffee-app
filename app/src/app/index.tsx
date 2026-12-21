@@ -119,6 +119,14 @@ export default function Home() {
             );
           })}
         </View>
+        {/* Garfield opens later. Shown so customers know it's coming; it can't be picked or ordered from. */}
+          <View accessible accessibilityLabel="Garfield, coming soon"
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 14, backgroundColor: "#fff", borderWidth: 2, borderColor: "transparent", opacity: 0.6 }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ fontFamily: F.display, fontSize: 20, color: C.navy }}>Garfield</Text>Text>
+              <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.muted }}>Coming soon</Text>Text>
+            </View>View>
+          </View>View>
 
         {usualHere && usualLine ? (
           <View style={{ paddingHorizontal: 22, paddingTop: 18, gap: 10 }}>
