@@ -6,7 +6,7 @@ import { sq, fetchCatalog, SquareError } from "./square.js";
 import { buildMenu, type Menu } from "./menu.js";
 import { copyStatus } from "./sandboxCopy.js";
 import { isOpen, todayLabel } from "./hours.js";
-import { normalizePhone, sendCode, checkCode, issueToken, readToken, allowSend, SmsError, checkSmsSetup, lastSmsError } from "./auth.js";
+import { normalizePhone, sendCode, checkCode, issueToken, readToken, allowSend, allowVerify, SmsError, checkSmsSetup, lastSmsError, isReviewDemoPhone, reviewDemo, codesEqual, reviewDemoRewards } from "./auth.js";
 import * as loyalty from "./loyalty.js";
 import { OrderInput, CartLine, OrderProblem, quote, createOrder, getOrder, pay, statusOf, findOrCreateCustomer } from "./orders.js";
 
@@ -73,11 +73,14 @@ app.post("/auth/start", wrap(async (req, res) => {
   const phone = normalizePhone(String(req.body?.phone ?? ""));
   if (!phone) return res.status(400).json({ message: "That doesn't look like a phone number." });
   if (!allowSend(phone)) return res.status(429).json({ message: "Too many codes. Give it a few minutes and try again." });
-  try {
-    await sendCode(phone);
-  } catch (e) {
-    if (e instanceof SmsError) return res.status(502).json({ message: e.friendly });
-    throw e;
+  // Reviewer demo account: succeed without a Twilio text so store review can sign in.
+  if (!isReviewDemoPhone(phone)) {
+    try {
+      await sendCode(phone);
+    } catch (e) {
+      if (e instanceof SmsError) return res.status(502).json({ message: e.friendly });
+      throw e;
+    }
   }
   res.json({ ok: true });
 }));
@@ -85,6 +88,12 @@ app.post("/auth/start", wrap(async (req, res) => {
 app.post("/auth/verify", wrap(async (req, res) => {
   const phone = normalizePhone(String(req.body?.phone ?? ""));
   const code = String(req.body?.code ?? "");
+  if (phone && isReviewDemoPhone(phone)) {
+    if (!allowVerify(phone)) return res.status(429).json({ message: "Too many codes. Give it a few minutes and try again." });
+    const demo = reviewDemo();
+    if (!demo || !codesEqual(code, demo.code)) return res.status(401).json({ message: "That code didn't work. Try again?" });
+    return res.json({ token: issueToken(phone) });
+  }
   if (!phone || !(await checkCode(phone, code))) return res.status(401).json({ message: "That code didn't work. Try again?" });
   res.json({ token: issueToken(phone) });
 }));
@@ -93,6 +102,7 @@ app.post("/auth/verify", wrap(async (req, res) => {
 app.get("/me/rewards", wrap(async (req, res) => {
   const phone = phoneOf(req);
   if (!phone) return res.status(401).json({ message: "Sign in to see your rewards." });
+  if (isReviewDemoPhone(phone)) return res.json(reviewDemoRewards());
   try {
     res.json(await loyalty.summary(phone));
   } catch (e) {
@@ -106,6 +116,7 @@ app.get("/me/rewards", wrap(async (req, res) => {
 app.get("/me/usual", wrap(async (req, res) => {
   const phone = phoneOf(req);
   if (!phone) return res.status(401).json({ message: "Sign in first." });
+  if (isReviewDemoPhone(phone)) return res.json(null);
   const s: any = await sq("POST", "/customers/search", { query: { filter: { phone_number: { exact: phone } } }, limit: 1 });
   const customerId = s.customers?.[0]?.id;
   if (!customerId) return res.json(null);
@@ -135,6 +146,9 @@ const DELETE_GROUP = "App account deletion requests";
 app.post("/me/delete-request", wrap(async (req, res) => {
   const phone = phoneOf(req);
   if (!phone) return res.status(401).json({ message: "Sign in first." });
+  if (isReviewDemoPhone(phone)) {
+    return res.json({ ok: true, message: "Got it. We'll delete your account and rewards within 30 days. You've been signed out." });
+  }
   const s: any = await sq("POST", "/customers/search", { query: { filter: { phone_number: { exact: phone } } }, limit: 10 });
   const customers: any[] = s.customers ?? [];
   if (customers.length) {
@@ -168,9 +182,11 @@ app.post("/orders", wrap(async (req, res) => {
   if (input.rewardTierId && !phone) throw new OrderProblem("Sign in to use your free drink.");
 
   const menu = await menuFor(input.locationId);
-  const customerId = phone ? await findOrCreateCustomer(phone, input.name) : null;
+  // Reviewer demo orders stay guest-style: no Square customer or loyalty account.
+  const attachCustomer = !!phone && !isReviewDemoPhone(phone);
+  const customerId = attachCustomer ? await findOrCreateCustomer(phone!, input.name) : null;
   // Rewards never block an order: if loyalty isn't available, the coffee still goes through.
-  const account = phone ? await loyalty.findOrEnroll(phone).catch((e) => { console.error("rewards unavailable", e); return null; }) : null;
+  const account = attachCustomer ? await loyalty.findOrEnroll(phone!).catch((e) => { console.error("rewards unavailable", e); return null; }) : null;
   if (input.rewardTierId && !account) throw new OrderProblem("Rewards aren't available right now, so the free drink can't be used. Your order wasn't charged.");
 
   let order = await createOrder(menu, input, phone, customerId);

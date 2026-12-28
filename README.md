@@ -35,7 +35,7 @@ Server tests (`npm test`) check the menu rules against a real snapshot of the Ki
 
 1. **Square Developer app**: create it at developer.squareup.com and sign in as Kidd Coffee. You'll get an Application ID (goes in the app build) and access tokens (go only in the server's `.env`). Test with the Sandbox ones first.
 2. **Server hosting**: Render, Railway, or Fly.io, about $7–20/mo. Set the `.env` values there.
-3. **Twilio Verify** for the sign-in text codes. It's pay-as-you-go, and the server refuses to run against live Square without it.
+3. **Twilio Verify** for the sign-in text codes. It's pay-as-you-go, and the server refuses to run against live Square without it. For App Store and Google Play review, also set `REVIEW_DEMO_PHONE` and `REVIEW_DEMO_CODE` on the server so reviewers can sign in on the existing app without an SMS. Leave either blank to disable that demo account.
 4. **Apple Developer** ($99/yr): create the bundle ID `com.kiddcoffee.app` and Apple Pay merchant ID `merchant.com.kiddcoffee.app`, and upload Square's Apple Pay certificate (Square Dashboard › Apple Pay).
 5. **Google Play** ($25 once): package `com.kiddcoffee.app`, and apply for Google Pay production access.
 6. Build and submit with EAS: `eas build --profile production`, then `eas submit`.

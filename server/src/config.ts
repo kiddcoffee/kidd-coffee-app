@@ -23,6 +23,9 @@ export const config = {
   twilioSid: process.env.TWILIO_ACCOUNT_SID,
   twilioToken: process.env.TWILIO_AUTH_TOKEN,
   twilioVerifyService: process.env.TWILIO_VERIFY_SERVICE_SID,
+  // App Store / Play review sign-in. Both must be set; blank disables the demo account.
+  reviewDemoPhone: process.env.REVIEW_DEMO_PHONE,
+  reviewDemoCode: process.env.REVIEW_DEMO_CODE,
   // Minutes a fresh ASAP order takes before it is ready.
   // One-time: copy the café menu from the live account into the test account.
   copyFromProductionToken: process.env.COPY_FROM_PRODUCTION_TOKEN,

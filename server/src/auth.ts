@@ -12,6 +12,39 @@ export function normalizePhone(input: string): string | null {
   return null;
 }
 
+/** Demo reviewer account, or null when either env var is unset/blank or the phone is invalid. */
+export function reviewDemo(): { phone: string; code: string } | null {
+  const rawPhone = String(config.reviewDemoPhone ?? "").trim();
+  const code = String(config.reviewDemoCode ?? "").trim();
+  if (!rawPhone || !code) return null;
+  const phone = normalizePhone(rawPhone);
+  return phone ? { phone, code } : null;
+}
+
+export function isReviewDemoPhone(phone: string): boolean {
+  const demo = reviewDemo();
+  return !!demo && demo.phone === phone;
+}
+
+/** Constant-time string compare that does not leak length via early return. */
+export function codesEqual(given: string, expected: string): boolean {
+  const a = createHmac("sha256", "review-demo-code").update(given).digest();
+  const b = createHmac("sha256", "review-demo-code").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Clean rewards card for reviewers: 5 of 12 points, no Square loyalty lookup. */
+export function reviewDemoRewards() {
+  const tier = { id: "review-demo-free-drink", name: "Free Drink", points: 12 };
+  return {
+    enrolled: true,
+    balance: 5,
+    tiers: [tier],
+    available: [] as typeof tier[],
+    next: { ...tier, pointsToGo: 7 },
+  };
+}
+
 const twilioAuth = () => "Basic " + Buffer.from(`${config.twilioSid}:${config.twilioToken}`).toString("base64");
 const verifyUrl = (p: string) => `https://verify.twilio.com/v2/Services/${config.twilioVerifyService}/${p}`;
 
@@ -96,4 +129,20 @@ export function allowSend(phone: string): boolean {
   recent.push(now);
   sent.set(phone, recent);
   return true;
+}
+
+// Demo verify has no Twilio lockout, so cap guesses the same way we cap sends.
+const verified = new Map<string, number[]>();
+export function allowVerify(phone: string): boolean {
+  const now = Date.now();
+  const recent = (verified.get(phone) ?? []).filter((t) => now - t < 15 * 60 * 1000);
+  if (recent.length >= 8) return false;
+  recent.push(now);
+  verified.set(phone, recent);
+  return true;
+}
+
+export function resetAuthThrottles() {
+  sent.clear();
+  verified.clear();
 }
