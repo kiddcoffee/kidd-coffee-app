@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.kiddcoffee.app'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.googlepaybutton"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Same Play Services Wallet artifact Square In-App Payments already uses.
+  // PayButton lives in this library from 18.1.0 onward.
+  implementation "com.google.android.gms:play-services-wallet:19.2.1"
+}

@@ -11,6 +11,7 @@ import { initPayments, payWithApplePay, payWithCard, payWithGooglePay, walletAva
 import { linePrice, useStore } from "@/lib/store";
 import { C, F, money } from "@/lib/theme";
 import { Back, BigButton, ErrorNote, Label, Pill } from "@/lib/ui";
+import { GooglePayButton } from "@/lib/GooglePayButton";
 
 const TIPS = [0, 15, 20, 25];
 
@@ -197,8 +198,10 @@ export default function Bag() {
       </ScrollView>
 
       <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: insets.bottom + 14, gap: 8, borderTopWidth: 1, borderTopColor: "#E2D7C1", backgroundColor: C.cream }}>
-        {wallet ? (
-          <BigButton variant="black" title={wallet === "apple" ? "Pay with Apple Pay" : "Pay with Google Pay"} onPress={() => checkout("wallet")} disabled={!quote} busy={busy} />
+        {wallet === "apple" ? (
+          <BigButton variant="black" title="Pay with Apple Pay" onPress={() => checkout("wallet")} disabled={!quote} busy={busy} />
+        ) : wallet === "google" ? (
+          <GooglePayButton onPress={() => checkout("wallet")} disabled={!quote} busy={busy} />
         ) : null}
         <BigButton title={`Pay with card${quote ? ` · ${money(grand)}` : ""}`} onPress={() => checkout("card")} disabled={!quote} busy={busy && !wallet} />
         {Platform.OS === "web" ? <Text style={{ textAlign: "center", fontFamily: F.body, fontSize: 12, color: C.muted }}>Payments work in the phone app.</Text> : null}
